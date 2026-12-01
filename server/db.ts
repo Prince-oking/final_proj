@@ -61,6 +61,15 @@ export interface PortalRepository {
     remark: RemarkEntry,
     updatedAt: string,
   ): Promise<PortalSubmission | null>;
+  addCommunityFeedback(
+    submissionId: string,
+    options: {
+      rating?: number;
+      remark?: RemarkEntry;
+      escalateUrgency?: boolean;
+      updatedAt: string;
+    },
+  ): Promise<PortalSubmission | null>;
   resetSampleSubmissions(): Promise<PortalSubmission[]>;
 }
 
@@ -209,6 +218,8 @@ class MySqlXamppRepository implements PortalRepository {
       status: r.status as SubmissionStatus,
       createdAt: fromMysqlDateTime(r.created_at),
       updatedAt: fromMysqlDateTime(r.updated_at),
+      communityRatingsCount: Number(r.community_ratings_count ?? 0),
+      communityRatingTotal: Number(r.community_rating_total ?? 0),
       remarks: remarksBySub.get(String(r.id)) || [],
     }));
   }
@@ -257,8 +268,8 @@ class MySqlXamppRepository implements PortalRepository {
           id, reference_number, kind, title, category, purok, location,
           description, urgency, photo_data_url, photo_name, purpose,
           preferred_pickup_date, resident_id, resident_name, resident_contact,
-          status, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          status, created_at, updated_at, community_ratings_count, community_rating_total
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           submission.id,
           submission.referenceNumber,
@@ -279,6 +290,8 @@ class MySqlXamppRepository implements PortalRepository {
           submission.status,
           toMysqlDateTime(submission.createdAt),
           toMysqlDateTime(submission.updatedAt),
+          submission.communityRatingsCount ?? 0,
+          submission.communityRatingTotal ?? 0,
         ],
       );
 
@@ -343,6 +356,66 @@ class MySqlXamppRepository implements PortalRepository {
           remark.photoName ?? null,
         ],
       );
+
+      await conn.commit();
+      return this.findSubmissionById(submissionId);
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+  }
+
+  async addCommunityFeedback(
+    submissionId: string,
+    options: {
+      rating?: number;
+      remark?: RemarkEntry;
+      escalateUrgency?: boolean;
+      updatedAt: string;
+    },
+  ): Promise<PortalSubmission | null> {
+    const conn = await this.pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [rows] = await conn.execute<RowDataPacket[]>(
+        'SELECT id, urgency, community_ratings_count, community_rating_total FROM submissions WHERE id = ? LIMIT 1',
+        [submissionId],
+      );
+      if (rows.length === 0) {
+        await conn.rollback();
+        return null;
+      }
+
+      const currentCount = Number(rows[0].community_ratings_count ?? 0);
+      const currentTotal = Number(rows[0].community_rating_total ?? 0);
+      const nextCount = options.rating ? currentCount + 1 : currentCount;
+      const nextTotal = options.rating ? currentTotal + options.rating : currentTotal;
+      const nextUrgency = options.escalateUrgency ? 'High' : rows[0].urgency;
+
+      await conn.execute(
+        'UPDATE submissions SET community_ratings_count = ?, community_rating_total = ?, urgency = ?, updated_at = ? WHERE id = ?',
+        [nextCount, nextTotal, nextUrgency ?? null, toMysqlDateTime(options.updatedAt), submissionId],
+      );
+
+      if (options.remark) {
+        await conn.execute(
+          `INSERT INTO submission_remarks (id, submission_id, timestamp, status, author_name, author_role, note, photo_data_url, photo_name)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            options.remark.id,
+            submissionId,
+            toMysqlDateTime(options.remark.timestamp),
+            options.remark.status,
+            options.remark.authorName,
+            options.remark.authorRole,
+            options.remark.note,
+            null,
+            null,
+          ],
+        );
+      }
 
       await conn.commit();
       return this.findSubmissionById(submissionId);
@@ -507,6 +580,34 @@ class LocalFileRepository implements PortalRepository {
     return updated;
   }
 
+  async addCommunityFeedback(
+    submissionId: string,
+    options: {
+      rating?: number;
+      remark?: RemarkEntry;
+      escalateUrgency?: boolean;
+      updatedAt: string;
+    },
+  ): Promise<PortalSubmission | null> {
+    const idx = this.data.submissions.findIndex((s) => s.id === submissionId);
+    if (idx === -1) return null;
+
+    const current = this.data.submissions[idx];
+    const currentCount = current.communityRatingsCount ?? 0;
+    const currentTotal = current.communityRatingTotal ?? 0;
+    const updated: PortalSubmission = {
+      ...current,
+      urgency: options.escalateUrgency ? 'High' : current.urgency,
+      updatedAt: options.updatedAt,
+      communityRatingsCount: options.rating ? currentCount + 1 : currentCount,
+      communityRatingTotal: options.rating ? currentTotal + options.rating : currentTotal,
+      remarks: options.remark ? [...current.remarks, options.remark] : current.remarks,
+    };
+    this.data.submissions[idx] = updated;
+    this.save(this.data);
+    return updated;
+  }
+
   async resetSampleSubmissions(): Promise<PortalSubmission[]> {
     this.data.submissions = [...SEED_SUBMISSIONS];
     this.save(this.data);
@@ -617,6 +718,23 @@ export async function createPortalRepository(): Promise<PortalRepository> {
     if (!colNames.has('photo_name')) {
       await pool.query(
         'ALTER TABLE submission_remarks ADD COLUMN photo_name VARCHAR(255) NULL',
+      );
+    }
+
+    const [subColRows] = await pool.execute<RowDataPacket[]>(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'submissions'`,
+      [database],
+    );
+    const subColNames = new Set(subColRows.map((c) => String(c.COLUMN_NAME)));
+    if (!subColNames.has('community_ratings_count')) {
+      await pool.query(
+        'ALTER TABLE submissions ADD COLUMN community_ratings_count INT NOT NULL DEFAULT 0',
+      );
+    }
+    if (!subColNames.has('community_rating_total')) {
+      await pool.query(
+        'ALTER TABLE submissions ADD COLUMN community_rating_total INT NOT NULL DEFAULT 0',
       );
     }
 

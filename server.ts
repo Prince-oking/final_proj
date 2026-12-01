@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
@@ -46,7 +47,7 @@ const SESSION_SECRET =
   process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
 
 const ENV_STAFF_EMAIL = (
-  process.env.STAFF_ADMIN_EMAIL?.trim() || 'staff@barangaysanmiguel.ph'
+  process.env.STAFF_ADMIN_EMAIL?.trim() || 'staff@tugonph.ph'
 ).toLowerCase();
 const ENV_STAFF_PASSWORD = process.env.STAFF_ADMIN_PASSWORD || '';
 
@@ -75,11 +76,74 @@ function sanitizeSubmissionForPublic(item: PortalSubmission) {
   };
 }
 
+function buildAllowedOrigins(port: number, staffPort: number): Set<string> {
+  const allowed = new Set<string>([
+    `http://localhost:${port}`,
+    `http://127.0.0.1:${port}`,
+  ]);
+  if (staffPort > 0) {
+    allowed.add(`http://localhost:${staffPort}`);
+    allowed.add(`http://127.0.0.1:${staffPort}`);
+  }
+  const appUrl = process.env.APP_URL?.trim();
+  if (appUrl && appUrl !== 'MY_APP_URL') {
+    try {
+      allowed.add(new URL(appUrl).origin);
+    } catch {
+      // Ignore malformed APP_URL
+    }
+  }
+  const extraOrigins = process.env.STAFF_ALLOWED_ORIGINS?.split(',') ?? [];
+  for (const raw of extraOrigins) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    try {
+      allowed.add(new URL(trimmed).origin);
+    } catch {
+      // Ignore malformed origin entry
+    }
+  }
+  return allowed;
+}
+
+function createCorsMiddleware(allowedOrigins: Set<string>) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const origin = req.headers.origin;
+    if (origin && allowedOrigins.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader(
+        'Access-Control-Allow-Methods',
+        'GET,POST,PATCH,OPTIONS',
+      );
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type,Authorization',
+      );
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(origin && allowedOrigins.has(origin) ? 204 : 403).end();
+      return;
+    }
+    next();
+  };
+}
+
 async function startServer() {
   const repo = await createPortalRepository();
-  const app = express();
+  const port = Number.parseInt(process.env.PORT || '3000', 10) || 3000;
+  const rawStaffPort = process.env.STAFF_PORT?.trim();
+  const staffPort =
+    rawStaffPort === '0'
+      ? 0
+      : Number.parseInt(rawStaffPort || '3001', 10) || 3001;
+  const mainPortalMode: 'resident' | 'staff' =
+    process.env.PORTAL_MODE?.trim().toLowerCase() === 'staff'
+      ? 'staff'
+      : 'resident';
 
-  app.use(express.json({ limit: '6mb' }));
+  const allowedOrigins = buildAllowedOrigins(port, staffPort);
+  const corsMiddleware = createCorsMiddleware(allowedOrigins);
 
   const attachAuth = asyncHandler(async (
     req: AuthenticatedRequest,
@@ -105,7 +169,7 @@ async function startServer() {
         fullName: 'Barangay Staff Administrator',
         email: ENV_STAFF_EMAIL,
         purok: PUROK_LIST[0],
-        address: 'Barangay San Miguel Hall',
+        address: 'TugonPH Community Hall',
         phone: '',
         officialTitle: 'Barangay Secretary',
       };
@@ -143,37 +207,58 @@ async function startServer() {
     }
     if (req.authUser.role !== 'staff') {
       res.status(403).json({
-        error: 'Access restricted to authorized Barangay San Miguel staff.',
+        error: 'Access restricted to authorized TugonPH staff.',
       });
       return;
     }
     next();
   };
 
-  // Healthcheck
-  app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, database: repo.driverName });
-  });
+  const buildSharedRouter = (portalMode: 'resident' | 'staff', boundPort: number) => {
+    const router = express.Router();
 
-  // Public portal overview (masked contacts, aggregate KPIs + recent titles)
-  app.get('/api/portal/overview', asyncHandler(async (_req, res) => {
-    const all = await repo.listSubmissions();
-    const stats = computeSummaryStats(all);
-    const recent = all.slice(0, 6).map(sanitizeSubmissionForPublic);
-    res.json({ stats, recent });
-  }));
+    router.get('/health', (_req, res) => {
+      res.json({
+        ok: true,
+        database: repo.driverName,
+        portalMode,
+        port: boundPort,
+      });
+    });
 
-  // Current authenticated user
-  app.get('/api/auth/me', attachAuth, (req: AuthenticatedRequest, res) => {
-    if (!req.authUser) {
-      res.status(401).json({ error: 'Not signed in.' });
-      return;
-    }
-    res.json({ user: req.authUser });
-  });
+    router.get('/portal/mode', (_req, res) => {
+      res.json({
+        portalMode,
+        port: boundPort,
+        residentPort: port,
+        staffPort,
+      });
+    });
+
+    router.get('/portal/overview', asyncHandler(async (_req, res) => {
+      const all = await repo.listSubmissions();
+      const stats = computeSummaryStats(all);
+      const recent = all.slice(0, 12).map(sanitizeSubmissionForPublic);
+      res.json({ stats, recent });
+    }));
+
+    router.get('/auth/me', attachAuth, (req: AuthenticatedRequest, res) => {
+      if (!req.authUser) {
+        res.status(401).json({ error: 'Not signed in.' });
+        return;
+      }
+      res.json({ user: req.authUser });
+    });
+
+    return router;
+  };
+
+  const residentRouter = express.Router();
+  const staffRouter = express.Router();
+  const trackRouter = express.Router();
 
   // Resident Registration
-  app.post('/api/auth/resident/register', asyncHandler(async (req, res) => {
+  residentRouter.post('/auth/resident/register', asyncHandler(async (req, res) => {
     const { fullName, purok, address, phone, email, password } = req.body ?? {};
     const validation = validateResidentRegistration({
       fullName: String(fullName ?? ''),
@@ -225,7 +310,7 @@ async function startServer() {
   }));
 
   // Resident Login
-  app.post('/api/auth/resident/login', asyncHandler(async (req, res) => {
+  residentRouter.post('/auth/resident/login', asyncHandler(async (req, res) => {
     const cleanEmail = String(req.body?.email ?? '').trim().toLowerCase();
     const rawPassword = String(req.body?.password ?? '');
 
@@ -246,7 +331,7 @@ async function startServer() {
   }));
 
   // Staff First-Run Status
-  app.get('/api/auth/staff/status', asyncHandler(async (_req, res) => {
+  staffRouter.get('/auth/staff/status', asyncHandler(async (_req, res) => {
     const staffCount = await repo.countStaffUsers();
     const envAdminConfigured = ENV_STAFF_PASSWORD.length > 0;
     res.json({
@@ -257,7 +342,7 @@ async function startServer() {
   }));
 
   // One-time First-Run Staff Admin Claim
-  app.post('/api/auth/staff/setup', asyncHandler(async (req, res) => {
+  staffRouter.post('/auth/staff/setup', asyncHandler(async (req, res) => {
     const staffCount = await repo.countStaffUsers();
     if (staffCount > 0 || ENV_STAFF_PASSWORD.length > 0) {
       res.status(403).json({
@@ -301,7 +386,7 @@ async function startServer() {
       email,
       passwordHash: hashPassword(password),
       purok: PUROK_LIST[0],
-      address: 'Barangay San Miguel Hall',
+      address: 'TugonPH Community Hall',
       phone: '',
       officialTitle,
       createdAt: new Date().toISOString(),
@@ -312,7 +397,7 @@ async function startServer() {
   }));
 
   // Staff Login
-  app.post('/api/auth/staff/login', asyncHandler(async (req, res) => {
+  staffRouter.post('/auth/staff/login', asyncHandler(async (req, res) => {
     const cleanEmail = String(req.body?.email ?? '').trim().toLowerCase();
     const rawPassword = String(req.body?.password ?? '');
 
@@ -333,7 +418,7 @@ async function startServer() {
         fullName: 'Barangay Staff Administrator',
         email: ENV_STAFF_EMAIL,
         purok: PUROK_LIST[0],
-        address: 'Barangay San Miguel Hall',
+        address: 'TugonPH Community Hall',
         phone: '',
         officialTitle: 'Barangay Secretary',
       };
@@ -353,8 +438,162 @@ async function startServer() {
     res.json({ token, user: publicUser });
   }));
 
+  // Public Resolved / Done Submissions List (safe masked contact for unauthenticated callers)
+  trackRouter.get('/submissions/resolved', asyncHandler(async (_req, res) => {
+    const all = await repo.listSubmissions();
+    const resolved = all
+      .filter((item) => item.status === 'Resolved')
+      .map(sanitizeSubmissionForPublic);
+    res.json({ submissions: resolved });
+  }));
+
+  // Public Dynamic Keywords extracted from live submissions (newest first)
+  trackRouter.get('/submissions/keywords', asyncHandler(async (_req, res) => {
+    const all = await repo.listSubmissions();
+    const CATEGORY_KEYWORD_MAP: Record<string, string> = {
+      'Clogged Drainage': 'drain',
+      'Broken Streetlight': 'streetlight',
+      'Uncollected Garbage': 'garbage',
+      'Road Damage': 'pothole',
+      Flooding: 'flood',
+      'Noise / Disturbance': 'noise',
+      'Public Sanitation': 'sanitation',
+      'Barangay Clearance': 'clearance',
+      'Certificate of Residency': 'residency',
+      'Certificate of Indigency': 'indigency',
+      'Business Permit Endorsement': 'permit',
+    };
+    const STOP_WORDS = new Set([
+      'about', 'after', 'alley', 'along', 'already', 'among', 'around', 'barangay',
+      'because', 'before', 'behind', 'below', 'beside', 'between', 'broken', 'certificate',
+      'clogged', 'corner', 'could', 'cracked', 'current', 'during', 'every', 'front',
+      'heavy', 'hours', 'indigency', 'issue', 'issues', 'large', 'local', 'missing',
+      'month', 'needed', 'needs', 'others', 'outside', 'pickup', 'point', 'postal',
+      'problem', 'public', 'purok', 'report', 'reports', 'request', 'requests', 'residency',
+      'resident', 'right', 'sanitation', 'school', 'service', 'several', 'since', 'small',
+      'still', 'street', 'there', 'these', 'thing', 'things', 'those', 'through', 'today',
+      'toward', 'under', 'uncollected', 'until', 'using', 'water', 'where', 'which', 'while',
+      'window', 'within', 'without', 'would', 'yesterday', 'zone',
+    ]);
+
+    const keywords: string[] = [];
+    const seen = new Set<string>();
+    const addKeyword = (raw: string) => {
+      const clean = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (clean.length < 4 || seen.has(clean)) return;
+      // Avoid near-duplicate stems like "drain" + "drainage" or "flood" + "flooding"
+      for (const existing of seen) {
+        if (clean.startsWith(existing) || existing.startsWith(clean)) return;
+      }
+      seen.add(clean);
+      keywords.push(clean);
+    };
+
+    // Prioritize concrete nouns from newest submissions first so newly filed problems surface right away
+    for (const item of all) {
+      const titleWords = item.title
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 4 && !STOP_WORDS.has(w) && !/^\d+$/.test(w));
+      if (titleWords.length > 0) {
+        addKeyword(titleWords[0]);
+      }
+      const mappedCat = CATEGORY_KEYWORD_MAP[item.category];
+      if (mappedCat) {
+        addKeyword(mappedCat);
+      }
+      if (keywords.length >= 7) break;
+    }
+
+    // Fill remaining slots up to 6 from any additional category tags across submissions
+    if (keywords.length < 6) {
+      for (const item of all) {
+        const mappedCat = CATEGORY_KEYWORD_MAP[item.category];
+        if (mappedCat) addKeyword(mappedCat);
+        if (keywords.length >= 6) break;
+      }
+    }
+
+    res.json({ keywords: keywords.slice(0, 7) });
+  }));
+
+  // Public Keyword & Reference Search (matches problem titles, categories, locations, remarks, or ref numbers)
+  trackRouter.get('/submissions/search', attachAuth, asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const rawQuery = String(req.query.q ?? '').trim();
+    if (!rawQuery) {
+      res.json({ query: '', submissions: [] });
+      return;
+    }
+
+    const qLower = rawQuery.toLowerCase();
+    const tokens = qLower.split(/\s+/).filter(Boolean);
+    const all = await repo.listSubmissions();
+
+    const scored = all
+      .map((item) => {
+        const refLower = item.referenceNumber.toLowerCase();
+        const titleLower = item.title.toLowerCase();
+        const categoryLower = item.category.toLowerCase();
+        const purokLower = item.purok.toLowerCase();
+        const locationLower = item.location.toLowerCase();
+        const descLower = item.description.toLowerCase();
+        const purposeLower = (item.purpose || '').toLowerCase();
+        const remarksLower = item.remarks.map((r) => r.note.toLowerCase()).join(' ');
+
+        const combined = [
+          refLower,
+          titleLower,
+          categoryLower,
+          purokLower,
+          locationLower,
+          descLower,
+          purposeLower,
+          remarksLower,
+        ].join(' ');
+
+        const allTokensMatch = tokens.every((token) => combined.includes(token));
+        if (!allTokensMatch) {
+          return null;
+        }
+
+        let score = 0;
+        if (refLower === qLower) score += 1000;
+        else if (refLower.includes(qLower)) score += 450;
+
+        if (titleLower.includes(qLower)) score += 140;
+        if (categoryLower.includes(qLower)) score += 110;
+        if (purokLower.includes(qLower) || locationLower.includes(qLower)) score += 75;
+        if (descLower.includes(qLower) || purposeLower.includes(qLower)) score += 50;
+        if (remarksLower.includes(qLower)) score += 35;
+
+        for (const token of tokens) {
+          if (refLower.includes(token)) score += 60;
+          if (titleLower.includes(token)) score += 40;
+          if (categoryLower.includes(token)) score += 32;
+          if (purokLower.includes(token) || locationLower.includes(token)) score += 22;
+          if (descLower.includes(token) || purposeLower.includes(token)) score += 14;
+          if (remarksLower.includes(token)) score += 10;
+        }
+
+        return { item, score };
+      })
+      .filter((entry): entry is { item: typeof all[number]; score: number } => entry !== null)
+      .sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        return new Date(b.item.updatedAt).getTime() - new Date(a.item.updatedAt).getTime();
+      })
+      .slice(0, 12)
+      .map(({ item }) => {
+        const isOwnerOrStaff =
+          req.authUser?.role === 'staff' || req.authUser?.id === item.residentId;
+        return isOwnerOrStaff ? item : sanitizeSubmissionForPublic(item);
+      });
+
+    res.json({ query: rawQuery, submissions: scored });
+  }));
+
   // Public Reference Tracking (safe masked contact for unauthenticated callers)
-  app.get('/api/submissions/track/:referenceNumber', attachAuth, asyncHandler(async (req: AuthenticatedRequest, res) => {
+  trackRouter.get('/submissions/track/:referenceNumber', attachAuth, asyncHandler(async (req: AuthenticatedRequest, res) => {
     const ref = String(req.params.referenceNumber || '').trim();
     if (!ref) {
       res.status(400).json({ error: 'Reference number is required.' });
@@ -376,13 +615,13 @@ async function startServer() {
   }));
 
   // Authenticated Resident/User Submissions List
-  app.get('/api/submissions/mine', attachAuth, requireAuth, asyncHandler(async (req: AuthenticatedRequest, res) => {
+  residentRouter.get('/submissions/mine', attachAuth, requireAuth, asyncHandler(async (req: AuthenticatedRequest, res) => {
     const items = await repo.listSubmissionsByResident(req.authUser!.id);
     res.json({ submissions: items });
   }));
 
   // Submit Issue Report or Service Request (Authenticated Resident or Staff)
-  app.post('/api/submissions', attachAuth, requireAuth, asyncHandler(async (req: AuthenticatedRequest, res) => {
+  residentRouter.post('/submissions', attachAuth, requireAuth, asyncHandler(async (req: AuthenticatedRequest, res) => {
     const user = req.authUser!;
     const kind = req.body?.kind === 'service' ? 'service' : 'issue';
     const allExisting = await repo.listSubmissions();
@@ -521,15 +760,89 @@ async function startServer() {
     res.status(201).json({ submission: created });
   }));
 
+  // Authenticated Community Urgency Rating & Urgent Follow-up Comment (prevents duplicate filings)
+  residentRouter.post(
+    '/submissions/:id/feedback',
+    attachAuth,
+    asyncHandler(async (req: AuthenticatedRequest, res) => {
+      if (!req.authUser) {
+        res.status(401).json({
+          error: 'Sign in required: You must sign in to an account before commenting or rating.',
+        });
+        return;
+      }
+
+      const submissionId = String(req.params.id || '').trim();
+      const existing = await repo.findSubmissionById(submissionId);
+      if (!existing) {
+        res.status(404).json({ error: 'Submission record not found.' });
+        return;
+      }
+
+      const rawRating = req.body?.rating;
+      const hasRating = rawRating !== undefined && rawRating !== null && rawRating !== '';
+      const numericRating = hasRating ? Number(rawRating) : undefined;
+      if (
+        hasRating &&
+        (!Number.isInteger(numericRating) || numericRating! < 1 || numericRating! > 5)
+      ) {
+        res.status(400).json({ error: 'Priority rating must be a whole number from 1 to 5.' });
+        return;
+      }
+
+      const cleanComment = String(req.body?.comment ?? '').trim().slice(0, 500);
+      const isUrgent = Boolean(req.body?.isUrgent);
+      const authorName = req.authUser.fullName;
+
+      if (!hasRating && cleanComment.length === 0) {
+        res.status(400).json({ error: 'Provide a priority rating (1–5) or a follow-up comment.' });
+        return;
+      }
+
+      if (cleanComment.length > 0 && cleanComment.length < 6) {
+        res.status(400).json({ error: 'Follow-up comment must be at least 6 characters.' });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const remark: RemarkEntry | undefined =
+        cleanComment.length > 0
+          ? {
+              id: `rem-${crypto.randomUUID()}`,
+              timestamp: now,
+              status: existing.status,
+              authorName,
+              authorRole: isUrgent ? 'Urgent Resident Follow-Up' : 'Resident Follow-Up',
+              note: cleanComment,
+            }
+          : undefined;
+
+      const escalateUrgency = isUrgent || (numericRating !== undefined && numericRating >= 4);
+      const updated = await repo.addCommunityFeedback(submissionId, {
+        rating: numericRating,
+        remark,
+        escalateUrgency,
+        updatedAt: now,
+      });
+
+      if (!updated) {
+        res.status(404).json({ error: 'Submission record not found.' });
+        return;
+      }
+
+      res.json({ submission: sanitizeSubmissionForPublic(updated) });
+    }),
+  );
+
   // Staff-only Queue
-  app.get('/api/staff/submissions', attachAuth, requireStaff, asyncHandler(async (_req, res) => {
+  staffRouter.get('/staff/submissions', attachAuth, requireStaff, asyncHandler(async (_req, res) => {
     const submissions = await repo.listSubmissions();
     res.json({ submissions });
   }));
 
   // Staff-only Status & Remarks Update
-  app.patch(
-    '/api/staff/submissions/:id/status',
+  staffRouter.patch(
+    '/staff/submissions/:id/status',
     attachAuth,
     requireStaff,
     asyncHandler(async (req: AuthenticatedRequest, res) => {
@@ -588,20 +901,20 @@ async function startServer() {
   );
 
   // Staff-only Summary Report
-  app.get('/api/staff/summary', attachAuth, requireStaff, asyncHandler(async (_req, res) => {
+  staffRouter.get('/staff/summary', attachAuth, requireStaff, asyncHandler(async (_req, res) => {
     const submissions = await repo.listSubmissions();
     const stats = computeSummaryStats(submissions);
     res.json({ stats, submissions });
   }));
 
   // Staff-only CSV Export
-  app.get('/api/staff/summary.csv', attachAuth, requireStaff, asyncHandler(async (_req, res) => {
+  staffRouter.get('/staff/summary.csv', attachAuth, requireStaff, asyncHandler(async (_req, res) => {
     const submissions = await repo.listSubmissions();
     const csv = generateSummaryCsv(submissions);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="barangay-san-miguel-summary-${new Date()
+      `attachment; filename="tugonph-summary-${new Date()
         .toISOString()
         .slice(0, 10)}.csv"`,
     );
@@ -609,12 +922,12 @@ async function startServer() {
   }));
 
   // Staff-only Official Directory & Create Additional Staff Account
-  app.get('/api/staff/users', attachAuth, requireStaff, asyncHandler(async (_req, res) => {
+  staffRouter.get('/staff/users', attachAuth, requireStaff, asyncHandler(async (_req, res) => {
     const users = await repo.listStaffUsers();
     res.json({ staffUsers: users });
   }));
 
-  app.post('/api/staff/users', attachAuth, requireStaff, asyncHandler(async (req, res) => {
+  staffRouter.post('/staff/users', attachAuth, requireStaff, asyncHandler(async (req, res) => {
     const fullName = String(req.body?.fullName ?? '').trim();
     const officialTitle = String(req.body?.officialTitle ?? '').trim();
     const email = String(req.body?.email ?? '').trim().toLowerCase();
@@ -646,7 +959,7 @@ async function startServer() {
       email,
       passwordHash: hashPassword(password),
       purok: PUROK_LIST[0],
-      address: 'Barangay San Miguel Hall',
+      address: 'TugonPH Community Hall',
       phone: '',
       officialTitle,
       createdAt: new Date().toISOString(),
@@ -656,55 +969,129 @@ async function startServer() {
   }));
 
   // Staff-only Reset Sample Submissions
-  app.post('/api/staff/reset-sample', attachAuth, requireStaff, asyncHandler(async (_req, res) => {
+  staffRouter.post('/staff/reset-sample', attachAuth, requireStaff, asyncHandler(async (_req, res) => {
     const submissions = await repo.resetSampleSubmissions();
     res.json({ submissions });
   }));
 
-  // Return clean JSON 404 for unknown /api routes
-  app.use('/api', (_req, res) => {
-    res.status(404).json({ error: 'API endpoint not found.' });
-  });
+  // Shared Frontend Hosting (Vite middleware in dev, dist/ static in production)
+  const viteDevMiddleware =
+    process.env.NODE_ENV !== 'production'
+      ? (
+          await createViteServer({
+            server: { middlewareMode: true },
+            appType: 'spa',
+          })
+        ).middlewares
+      : null;
 
-  // Frontend Hosting: Vite middleware in dev, dist/ static in production
-  if (process.env.NODE_ENV !== 'production') {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
+  const attachFrontendAndErrors = (targetApp: express.Express) => {
+    // Return clean JSON 404 for unknown /api routes
+    targetApp.use('/api', (_req, res) => {
+      res.status(404).json({ error: 'API endpoint not found.' });
     });
-    app.use(vite.middlewares);
-  } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      const indexFile = path.join(distDir, 'index.html');
-      if (fs.existsSync(indexFile)) {
-        res.sendFile(indexFile);
-      } else {
-        res.status(404).send('Production build not found.');
-      }
+
+    if (viteDevMiddleware) {
+      targetApp.use(viteDevMiddleware);
+    } else {
+      const distDir = path.resolve(process.cwd(), 'dist');
+      targetApp.use(express.static(distDir));
+      targetApp.get('*', (_req, res) => {
+        const indexFile = path.join(distDir, 'index.html');
+        if (fs.existsSync(indexFile)) {
+          res.sendFile(indexFile);
+        } else {
+          res.status(404).send('Production build not found.');
+        }
+      });
+    }
+
+    targetApp.use(
+      (
+        err: unknown,
+        _req: Request,
+        res: Response,
+        _next: NextFunction,
+      ) => {
+        console.error('[api] Unhandled server error:', err);
+        if (!res.headersSent) {
+          res.status(500).json({ error: 'Internal server error.' });
+        }
+      },
+    );
+  };
+
+  // Primary Server (Port 3000): Resident & Public Portal by default, or Staff Preview if PORTAL_MODE=staff
+  const mainApp = express();
+  mainApp.use('/api', corsMiddleware);
+  if (mainPortalMode !== 'staff' && staffPort > 0 && staffPort !== port) {
+    // Forward Staff API calls from single-port previews directly to the isolated Staff server (Port 3001)
+    mainApp.use(['/api/auth/staff', '/api/staff'], (req, res) => {
+      const proxyReq = http.request(
+        {
+          hostname: '127.0.0.1',
+          port: staffPort,
+          path: req.originalUrl,
+          method: req.method,
+          headers: {
+            ...req.headers,
+            host: `127.0.0.1:${staffPort}`,
+          },
+        },
+        (proxyRes) => {
+          res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+          proxyRes.pipe(res, { end: true });
+        },
+      );
+      proxyReq.on('error', () => {
+        if (!res.headersSent) {
+          res.status(502).json({ error: 'Staff portal server is unavailable.' });
+        }
+      });
+      req.pipe(proxyReq, { end: true });
     });
   }
+  mainApp.use(express.json({ limit: '6mb' }));
+  mainApp.use('/api', buildSharedRouter(mainPortalMode, port));
+  mainApp.use('/api', trackRouter);
+  if (mainPortalMode === 'staff') {
+    mainApp.use('/api', staffRouter);
+  } else {
+    mainApp.use('/api', residentRouter);
+    if (staffPort <= 0 || staffPort === port) {
+      mainApp.use('/api', staffRouter);
+    }
+  }
+  attachFrontendAndErrors(mainApp);
 
-  // Express global error handler (avoids leaking internal stack traces)
-  app.use(
-    (
-      err: unknown,
-      _req: Request,
-      res: Response,
-      _next: NextFunction,
-    ) => {
-      console.error('[api] Unhandled server error:', err);
-      if (!res.headersSent) {
-        res.status(500).json({ error: 'Internal server error.' });
-      }
-    },
-  );
-
-  const port = Number.parseInt(process.env.PORT || '3000', 10) || 3000;
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`Barangay San Miguel Portal server listening on http://0.0.0.0:${port}`);
+  mainApp.listen(port, '0.0.0.0', () => {
+    console.log(
+      `TugonPH ${mainPortalMode === 'staff' ? 'Staff Preview' : 'Resident Portal'} listening on http://0.0.0.0:${port}`,
+    );
   });
+
+  // Dedicated Staff Server (Port 3001 by default): Strictly isolated Staff Auth & Staff Desk API
+  if (staffPort > 0 && staffPort !== port) {
+    const staffApp = express();
+    staffApp.use(express.json({ limit: '6mb' }));
+    staffApp.use('/api', corsMiddleware);
+    staffApp.use('/api', buildSharedRouter('staff', staffPort));
+    staffApp.use('/api', trackRouter);
+    staffApp.use('/api', staffRouter);
+    attachFrontendAndErrors(staffApp);
+
+    const staffHttpServer = staffApp.listen(staffPort, '0.0.0.0', () => {
+      console.log(
+        `TugonPH Dedicated Staff Portal & API listening on http://0.0.0.0:${staffPort}`,
+      );
+    });
+    staffHttpServer.on('error', (err) => {
+      console.warn(
+        `[staff-port] Could not bind dedicated Staff server on port ${staffPort}:`,
+        err instanceof Error ? err.message : err,
+      );
+    });
+  }
 }
 
 void startServer();

@@ -1,6 +1,7 @@
 import type {
   AuthUser,
   IssueCategory,
+  PortalModeInfo,
   PortalSubmission,
   ServiceType,
   SubmissionStatus,
@@ -8,11 +9,93 @@ import type {
   UrgencyLevel,
 } from '../types/portal';
 
+let runtimePortConfig: { residentPort: number; staffPort: number } = {
+  residentPort: 3000,
+  staffPort: 3001,
+};
+
+export function setRuntimePortConfig(config: {
+  residentPort?: number;
+  staffPort?: number;
+}) {
+  runtimePortConfig = {
+    residentPort: config.residentPort || 3000,
+    staffPort: config.staffPort ?? 3001,
+  };
+}
+
+function normalizeBaseUrl(raw?: string): string {
+  return (raw || '').trim().replace(/\/+$/, '');
+}
+
+function isLocalHostname(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1';
+}
+
+export function getPublicApiBaseUrl(): string {
+  const configured = normalizeBaseUrl(
+    import.meta.env.VITE_API_BASE_URL as string | undefined,
+  );
+  if (configured) return configured;
+
+  if (typeof window !== 'undefined') {
+    const { hostname, port, protocol } = window.location;
+    if (
+      isLocalHostname(hostname) &&
+      runtimePortConfig.staffPort > 0 &&
+      port === String(runtimePortConfig.staffPort)
+    ) {
+      return `${protocol}//${hostname}:${runtimePortConfig.residentPort}`;
+    }
+  }
+  return '';
+}
+
+export function getStaffApiBaseUrl(): string {
+  const configured = normalizeBaseUrl(
+    import.meta.env.VITE_STAFF_API_BASE_URL as string | undefined,
+  );
+  if (configured) return configured;
+
+  if (typeof window !== 'undefined') {
+    const { hostname, port, protocol } = window.location;
+    if (
+      isLocalHostname(hostname) &&
+      runtimePortConfig.staffPort > 0 &&
+      port !== String(runtimePortConfig.staffPort)
+    ) {
+      return `${protocol}//${hostname}:${runtimePortConfig.staffPort}`;
+    }
+  }
+  return '';
+}
+
+export function getPortalOriginUrl(target: 'resident' | 'staff'): string | null {
+  if (typeof window === 'undefined') return null;
+  const { hostname, protocol } = window.location;
+  if (!isLocalHostname(hostname)) return null;
+  const targetPort =
+    target === 'staff'
+      ? runtimePortConfig.staffPort
+      : runtimePortConfig.residentPort;
+  if (!targetPort || targetPort <= 0) return null;
+  return `${protocol}//${hostname}:${targetPort}`;
+}
+
 async function requestJson<T>(
-  url: string,
+  path: string,
   options: RequestInit = {},
   token?: string | null,
+  target: 'shared' | 'public' | 'staff' = 'shared',
 ): Promise<T> {
+  const baseUrl =
+    target === 'staff'
+      ? getStaffApiBaseUrl()
+      : target === 'public'
+        ? getPublicApiBaseUrl()
+        : '';
+  const url = `${baseUrl}${path}`;
+
   const headers = new Headers(options.headers);
   if (options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
@@ -40,9 +123,19 @@ async function requestJson<T>(
   return data;
 }
 
+export function fetchPortalMode() {
+  return requestJson<PortalModeInfo>('/api/portal/mode');
+}
+
 export function fetchPortalOverview() {
   return requestJson<{ stats: SummaryStats; recent: PortalSubmission[] }>(
     '/api/portal/overview',
+  );
+}
+
+export function fetchResolvedSubmissions() {
+  return requestJson<{ submissions: PortalSubmission[] }>(
+    '/api/submissions/resolved',
   );
 }
 
@@ -51,7 +144,7 @@ export function fetchStaffAuthStatus() {
     needsSetup: boolean;
     envAdminConfigured: boolean;
     staffCount: number;
-  }>('/api/auth/staff/status');
+  }>('/api/auth/staff/status', {}, null, 'staff');
 }
 
 export function registerResident(payload: {
@@ -68,6 +161,8 @@ export function registerResident(payload: {
       method: 'POST',
       body: JSON.stringify(payload),
     },
+    null,
+    'public',
   );
 }
 
@@ -78,6 +173,8 @@ export function loginResident(payload: { email: string; password: string }) {
       method: 'POST',
       body: JSON.stringify(payload),
     },
+    null,
+    'public',
   );
 }
 
@@ -93,6 +190,8 @@ export function setupInitialStaff(payload: {
       method: 'POST',
       body: JSON.stringify(payload),
     },
+    null,
+    'staff',
   );
 }
 
@@ -103,6 +202,8 @@ export function loginStaff(payload: { email: string; password: string }) {
       method: 'POST',
       body: JSON.stringify(payload),
     },
+    null,
+    'staff',
   );
 }
 
@@ -117,11 +218,24 @@ export function trackSubmissionByReference(
   );
 }
 
+export function searchSubmissions(query: string, token?: string | null) {
+  return requestJson<{ query: string; submissions: PortalSubmission[] }>(
+    `/api/submissions/search?q=${encodeURIComponent(query.trim())}`,
+    {},
+    token,
+  );
+}
+
+export function fetchSubmissionKeywords() {
+  return requestJson<{ keywords: string[] }>('/api/submissions/keywords');
+}
+
 export function fetchMySubmissions(token: string) {
   return requestJson<{ submissions: PortalSubmission[] }>(
     '/api/submissions/mine',
     {},
     token,
+    'public',
   );
 }
 
@@ -145,6 +259,7 @@ export function createIssueSubmission(
       body: JSON.stringify({ kind: 'issue', ...payload }),
     },
     token,
+    'public',
   );
 }
 
@@ -166,6 +281,28 @@ export function createServiceSubmission(
       body: JSON.stringify({ kind: 'service', ...payload }),
     },
     token,
+    'public',
+  );
+}
+
+export function submitCommunityFeedbackApi(
+  submissionId: string,
+  payload: {
+    rating?: number;
+    comment?: string;
+    authorName?: string;
+    isUrgent?: boolean;
+  },
+  token?: string | null,
+) {
+  return requestJson<{ submission: PortalSubmission }>(
+    `/api/submissions/${encodeURIComponent(submissionId)}/feedback`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token,
+    'public',
   );
 }
 
@@ -174,6 +311,7 @@ export function fetchStaffSubmissions(token: string) {
     '/api/staff/submissions',
     {},
     token,
+    'staff',
   );
 }
 
@@ -194,6 +332,7 @@ export function updateSubmissionStatusApi(
       body: JSON.stringify(payload),
     },
     token,
+    'staff',
   );
 }
 
@@ -202,6 +341,7 @@ export function fetchStaffSummary(token: string) {
     '/api/staff/summary',
     {},
     token,
+    'staff',
   );
 }
 
@@ -210,6 +350,7 @@ export function fetchStaffDirectory(token: string) {
     '/api/staff/users',
     {},
     token,
+    'staff',
   );
 }
 
@@ -229,6 +370,7 @@ export function createStaffOfficialApi(
       body: JSON.stringify(payload),
     },
     token,
+    'staff',
   );
 }
 
@@ -237,5 +379,6 @@ export function resetSampleSubmissionsApi(token: string) {
     '/api/staff/reset-sample',
     { method: 'POST' },
     token,
+    'staff',
   );
 }

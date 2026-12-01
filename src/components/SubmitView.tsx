@@ -326,15 +326,15 @@ export function SubmitView({
 
   return (
     <div className="max-w-6xl mx-auto space-y-8">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 pb-5 border-b border-[#1F241D]/12 dark:border-white/12">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 pb-5 border-b border-white/15">
         <div className="space-y-1">
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#8D1B22] dark:text-[#E5989B]">
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#F3B3B7] dark:text-[#E5989B]">
             Resident Intake Desk
           </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#1F241D] dark:text-[#F2F0EA] tracking-tight">
+          <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#F5F3EE] dark:text-[#F2F0EA] tracking-tight">
             Submit a Report or Service Request
           </h1>
-          <p className="text-sm text-[#565A51] dark:text-[#B4B9AE]">
+          <p className="text-sm text-[#D2D4CC] dark:text-[#B4B9AE]">
             Choose a category below so barangay officials can assign and track your filing.
           </p>
         </div>
@@ -612,7 +612,7 @@ export function SubmitView({
 
               <div className="pt-4 border-t border-[#1F241D]/10 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <p className="text-xs text-[#565A51] dark:text-[#B4B9AE]">
-                  Logged directly to Barangay San Miguel queue.
+                  Logged directly to TugonPH queue.
                 </p>
                 <button
                   type="submit"

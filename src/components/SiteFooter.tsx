@@ -1,20 +1,34 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ArrowRight, BookOpen, CheckCircle2, Moon, SearchCheck, Sun } from 'lucide-react';
-import type { PortalView, SubmissionKind } from '../types/portal';
+import type { PortalMode, PortalView, SubmissionKind } from '../types/portal';
 
 interface SiteFooterProps {
+  portalMode: PortalMode;
+  staffPort?: number;
+  residentPort?: number;
+  staffOrigin?: string | null;
+  residentOrigin?: string | null;
   theme: 'light' | 'dark';
+  seamlessDarkBackdrop?: boolean;
   onToggleTheme: () => void;
   onNavigate: (view: PortalView) => void;
   onStartSubmission: (kind: SubmissionKind) => void;
+  onSwitchPortalMode?: (target: PortalMode) => void;
 }
 
 export function SiteFooter({
+  portalMode,
+  staffPort = 3001,
+  residentPort = 3000,
+  staffOrigin,
+  residentOrigin,
   theme,
+  seamlessDarkBackdrop = false,
   onToggleTheme,
   onNavigate,
   onStartSubmission,
+  onSwitchPortalMode,
 }: SiteFooterProps) {
   const [email, setEmail] = useState('');
   const [firstName, setFirstName] = useState('');
@@ -46,15 +60,19 @@ export function SiteFooter({
   };
 
   return (
-    <footer className="no-print mt-12">
-      {/* 1. Barangay Hilltop & Homes Skyline Transition (Warm Alabaster -> Deep Forest Charcoal) */}
+    <footer className="no-print relative z-10 mt-12">
+      {/* 1. Barangay Hilltop & Homes Skyline Transition */}
       <div className="w-full overflow-hidden leading-none" aria-hidden="true">
         <svg
           viewBox="0 0 1440 84"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
           preserveAspectRatio="none"
-          className="block w-full h-11 sm:h-16 text-[#1E241E] dark:text-[#1B211A]"
+          className={`block w-full h-11 sm:h-16 ${
+            seamlessDarkBackdrop
+              ? 'text-white/[0.045]'
+              : 'text-[#1E241E] dark:text-[#1B211A]'
+          }`}
         >
           <path
             d="M0 84V62L36 58L58 44L84 52L116 40L154 48L182 32L210 44L238 44V58L276 54L312 36L346 46L378 39L414 55L452 55V42L488 30L518 44L554 50L594 58L630 58V40L656 40V30L694 18H746L784 30V40H810V58L852 54L886 38L922 48L958 34L994 48L1032 56L1068 42L1104 42V54L1142 36L1178 46L1214 32L1248 48L1286 42L1324 52L1362 38L1398 48L1440 56V84H0Z"
@@ -65,48 +83,75 @@ export function SiteFooter({
         </svg>
       </div>
 
-      {/* 3. Main Deep Forest Charcoal 3-Column Footer Grid */}
-      <div className="bg-[#1E241E] dark:bg-[#1B211A] text-[#F5F3EE]">
+      {/* 3. Main Charcoal 3-Column Footer Grid */}
+      <div
+        className={`text-[#F5F3EE] ${
+          seamlessDarkBackdrop
+            ? 'bg-[#141514]/15 border-t border-white/10'
+            : 'bg-[#1E241E] dark:bg-[#1B211A]'
+        }`}
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-0 md:divide-x md:divide-white/15">
             {/* Left Column: Navigation & Quick Civic Tools */}
             <div className="md:col-span-3 md:pr-8 flex flex-col justify-between gap-8 reveal">
               <nav aria-label="Footer navigation" className="flex flex-col items-start gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('portal')}
-                  className="text-sm font-medium text-[#F5F3EE] hover:text-[#E5989B] transition-colors whitespace-nowrap"
-                >
-                  Portal Home
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onStartSubmission('issue')}
-                  className="text-sm font-medium text-[#F5F3EE] hover:text-[#E5989B] transition-colors whitespace-nowrap"
-                >
-                  Report an Issue
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onStartSubmission('service')}
-                  className="text-sm font-medium text-[#F5F3EE] hover:text-[#E5989B] transition-colors whitespace-nowrap"
-                >
-                  Request Document
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('track')}
-                  className="text-sm font-medium text-[#F5F3EE] hover:text-[#E5989B] transition-colors whitespace-nowrap"
-                >
-                  Track Submissions
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('manual')}
-                  className="text-sm font-medium text-[#F5F3EE] hover:text-[#E5989B] transition-colors whitespace-nowrap"
-                >
-                  User Manual
-                </button>
+                {portalMode === 'staff' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('staff')}
+                      className="text-sm font-medium text-[#F5F3EE] hover:text-[#E5989B] transition-colors whitespace-nowrap"
+                    >
+                      Staff Desk
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('track')}
+                      className="text-sm font-medium text-[#F5F3EE] hover:text-[#E5989B] transition-colors whitespace-nowrap"
+                    >
+                      Track Submissions
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('manual')}
+                      className="text-sm font-medium text-[#F5F3EE] hover:text-[#E5989B] transition-colors whitespace-nowrap"
+                    >
+                      User Manual
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('portal')}
+                      className="text-sm font-medium text-[#F5F3EE] hover:text-[#E5989B] transition-colors whitespace-nowrap"
+                    >
+                      Portal Home
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onStartSubmission('issue')}
+                      className="text-sm font-medium text-[#F5F3EE] hover:text-[#E5989B] transition-colors whitespace-nowrap"
+                    >
+                      Report an Issue
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onStartSubmission('service')}
+                      className="text-sm font-medium text-[#F5F3EE] hover:text-[#E5989B] transition-colors whitespace-nowrap"
+                    >
+                      Request Document
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('track')}
+                      className="text-sm font-medium text-[#F5F3EE] hover:text-[#E5989B] transition-colors whitespace-nowrap"
+                    >
+                      Track Submissions
+                    </button>
+                  </>
+                )}
               </nav>
 
               <div className="flex items-center gap-3">
@@ -118,14 +163,16 @@ export function SiteFooter({
                 >
                   <SearchCheck className="w-4 h-4" aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('manual')}
-                  aria-label="Open barangay portal manual"
-                  className="w-10 h-10 rounded-full border border-white/35 text-[#F5F3EE] hover:border-[#E5989B] hover:text-[#E5989B] inline-flex items-center justify-center transition-colors"
-                >
-                  <BookOpen className="w-4 h-4" aria-hidden="true" />
-                </button>
+                {portalMode === 'staff' && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('manual')}
+                    aria-label="Open barangay portal manual"
+                    className="w-10 h-10 rounded-full border border-white/35 text-[#F5F3EE] hover:border-[#E5989B] hover:text-[#E5989B] inline-flex items-center justify-center transition-colors"
+                  >
+                    <BookOpen className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -154,7 +201,7 @@ export function SiteFooter({
                       />
                       <span>
                         Registered {subscribedInfo.name} ({subscribedInfo.email}) for
-                        Barangay San Miguel updates.
+                        TugonPH updates.
                       </span>
                     </div>
                     <button
@@ -230,7 +277,7 @@ export function SiteFooter({
                     (02) 8555-0194
                   </p>
                   <p>Rizal Ave. cor. Mabini St.</p>
-                  <p>Barangay San Miguel Hall</p>
+                  <p>TugonPH Community Hall</p>
                   <p className="font-mono text-[11px] uppercase tracking-wider text-[#A9ADA3] pt-1 tabular-nums">
                     Mon–Fri 08:00–17:00
                   </p>
@@ -243,7 +290,7 @@ export function SiteFooter({
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
                 role="img"
-                aria-label="Barangay San Miguel Official Seal"
+                aria-label="TugonPH Official Seal"
                 className="w-24 h-11 text-[#F5F3EE]/85"
               >
                 <ellipse
@@ -274,7 +321,7 @@ export function SiteFooter({
                   letterSpacing="1.2"
                   fontFamily="Plus Jakarta Sans, sans-serif"
                 >
-                  SAN MIGUEL
+                  TUGONPH
                 </text>
                 <text
                   x="51"
@@ -294,31 +341,64 @@ export function SiteFooter({
         </div>
 
         {/* 4. Bottom Copyright Strip */}
-        <div className="bg-[#151A15] dark:bg-[#111511] border-t border-white/10 pb-14 md:pb-0">
+        <div
+          className={`border-t border-white/10 pb-14 md:pb-0 ${
+            seamlessDarkBackdrop
+              ? 'bg-[#0F1110]/35'
+              : 'bg-[#151A15] dark:bg-[#111511]'
+          }`}
+        >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[11px] text-[#A9ADA3]">
-            <p>© 2026 Barangay San Miguel · Community Services Desk</p>
+            <p>© 2026 TugonPH · Community Services Desk</p>
             <div className="flex flex-wrap items-center gap-5">
-              <button
-                type="button"
-                onClick={() => onNavigate('resident')}
-                className="hover:text-white transition-colors whitespace-nowrap"
-              >
-                Resident Portal
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('staff')}
-                className="hover:text-white transition-colors whitespace-nowrap"
-              >
-                Staff Portal
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('manual')}
-                className="hover:text-white transition-colors whitespace-nowrap"
-              >
-                User Manual &amp; XAMPP Setup
-              </button>
+              {portalMode === 'resident' ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('resident')}
+                  className="hover:text-white transition-colors whitespace-nowrap"
+                >
+                  Resident Portal
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('staff')}
+                    className="hover:text-white transition-colors whitespace-nowrap"
+                  >
+                    Staff Portal (:{staffPort})
+                  </button>
+                  {residentOrigin ? (
+                    <a
+                      href={residentOrigin}
+                      className="hover:text-white transition-colors whitespace-nowrap"
+                    >
+                      Resident Portal (:{residentPort})
+                    </a>
+                  ) : onSwitchPortalMode ? (
+                    <button
+                      type="button"
+                      onClick={() => onSwitchPortalMode('resident')}
+                      className="hover:text-white transition-colors whitespace-nowrap"
+                    >
+                      Resident Portal (:{residentPort})
+                    </button>
+                  ) : (
+                    <span className="text-white/55 whitespace-nowrap">
+                      Resident Portal · Port {residentPort}
+                    </span>
+                  )}
+                </>
+              )}
+              {portalMode === 'staff' && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('manual')}
+                  className="hover:text-white transition-colors whitespace-nowrap"
+                >
+                  User Manual &amp; XAMPP Setup
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onToggleTheme}

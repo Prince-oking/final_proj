@@ -9,14 +9,19 @@ import {
   ShieldCheck,
   User,
 } from 'lucide-react';
-import type { AuthUser, PortalView } from '../types/portal';
+import type { AuthUser, PortalMode, PortalView } from '../types/portal';
 
 interface HeaderNavProps {
+  portalMode: PortalMode;
+  staffPort?: number;
+  staffOrigin?: string | null;
+  residentOrigin?: string | null;
   activeView: PortalView;
   authUser: AuthUser | null;
   onNavigate: (view: PortalView) => void;
   onStartReport: () => void;
   onSignOut: () => void;
+  onSwitchPortalMode?: (target: PortalMode) => void;
 }
 
 function CivicSunIcon({ className }: { className?: string }) {
@@ -49,15 +54,19 @@ function CivicSunIcon({ className }: { className?: string }) {
 }
 
 export function HeaderNav({
+  portalMode,
+  staffPort = 3001,
+  residentOrigin,
   activeView,
   authUser,
   onNavigate,
   onStartReport,
   onSignOut,
+  onSwitchPortalMode,
 }: HeaderNavProps) {
   const [scrolled, setScrolled] = useState(false);
-  const isStaff = authUser?.role === 'staff';
-  const isPortalHome = activeView === 'portal';
+  const isStaffSession = authUser?.role === 'staff';
+  const isPortalHome = portalMode === 'resident' && activeView === 'portal';
 
   useEffect(() => {
     const onScroll = () => {
@@ -68,41 +77,46 @@ export function HeaderNav({
     return () => window.removeEventListener('scroll', onScroll);
   }, [activeView]);
 
-  const desktopLinks: Array<{ view: PortalView; label: string }> = isStaff
-    ? [
-        { view: 'portal', label: 'Portal' },
-        { view: 'staff', label: 'Staff Desk' },
-        { view: 'summary', label: 'Summary' },
-        { view: 'track', label: 'Track' },
-        { view: 'manual', label: 'Manual' },
-      ]
-    : [
-        { view: 'portal', label: 'Portal' },
-        { view: 'track', label: 'Track' },
-        { view: 'resident', label: authUser ? 'My Account' : 'Resident Login' },
-        { view: 'staff', label: 'Staff Login' },
-        { view: 'manual', label: 'Manual' },
-      ];
+  const desktopLinks: Array<{ view: PortalView; label: string }> =
+    portalMode === 'staff'
+      ? [
+          { view: 'staff', label: isStaffSession ? 'Staff Desk' : 'Staff Login' },
+          ...(isStaffSession ? [{ view: 'summary' as PortalView, label: 'Summary' }] : []),
+          { view: 'track', label: 'Track' },
+          { view: 'manual', label: 'Manual' },
+        ]
+      : [
+          { view: 'portal', label: 'Portal' },
+          { view: 'track', label: 'Track' },
+          { view: 'resident', label: authUser ? 'My Account' : 'Resident Login' },
+        ];
 
   const mobileTabs: Array<{
     view: PortalView;
     label: string;
     Icon: typeof Home;
-  }> = isStaff
-    ? [
-        { view: 'portal', label: 'Portal', Icon: Home },
-        { view: 'staff', label: 'Staff Desk', Icon: ClipboardList },
-        { view: 'summary', label: 'Summary', Icon: BarChart3 },
-        { view: 'track', label: 'Track', Icon: SearchCheck },
-        { view: 'manual', label: 'Manual', Icon: BookOpen },
-      ]
-    : [
-        { view: 'portal', label: 'Portal', Icon: Home },
-        { view: 'submit', label: 'Submit', Icon: PlusSquare },
-        { view: 'track', label: 'Track', Icon: SearchCheck },
-        { view: 'resident', label: 'Resident', Icon: User },
-        { view: 'staff', label: 'Staff', Icon: ShieldCheck },
-      ];
+  }> =
+    portalMode === 'staff'
+      ? [
+          {
+            view: 'staff',
+            label: isStaffSession ? 'Staff Desk' : 'Staff Login',
+            Icon: isStaffSession ? ClipboardList : ShieldCheck,
+          },
+          ...(isStaffSession
+            ? [{ view: 'summary' as PortalView, label: 'Summary', Icon: BarChart3 }]
+            : []),
+          { view: 'track', label: 'Track', Icon: SearchCheck },
+          { view: 'manual', label: 'Manual', Icon: BookOpen },
+        ]
+      : [
+          { view: 'portal', label: 'Portal', Icon: Home },
+          { view: 'submit', label: 'Submit', Icon: PlusSquare },
+          { view: 'track', label: 'Track', Icon: SearchCheck },
+          { view: 'resident', label: 'Resident', Icon: User },
+        ];
+
+  const homeView: PortalView = portalMode === 'staff' ? 'staff' : 'portal';
 
   return (
     <>
@@ -111,38 +125,15 @@ export function HeaderNav({
         <div className="px-4 h-14 flex items-center justify-between gap-4">
           <button
             type="button"
-            onClick={() => onNavigate('portal')}
+            onClick={() => onNavigate(homeView)}
             className="inline-flex items-center gap-2 font-display text-left text-base font-extrabold tracking-tight text-[#1F241D] dark:text-[#F2F0EA] whitespace-nowrap shrink-0"
           >
             <CivicSunIcon className="w-5 h-5 text-[#8D1B22] dark:text-[#E5989B] shrink-0" />
-            <span>Barangay San Miguel</span>
+            <span>{portalMode === 'staff' ? 'TugonPH Staff' : 'TugonPH'}</span>
           </button>
 
           <div className="flex items-center gap-2 shrink-0">
-            {!isStaff && (
-              <button
-                type="button"
-                onClick={() => onNavigate('manual')}
-                aria-label="Open User Manual"
-                className={`editorial-btn min-h-[40px] min-w-[40px] inline-flex items-center justify-center border border-[#1F241D]/15 dark:border-white/15 ${
-                  activeView === 'manual'
-                    ? 'bg-[#1F241D] text-[#F5F3EE] dark:bg-[#F2F0EA] dark:text-[#141814]'
-                    : 'bg-white text-[#1F241D] hover:bg-[#ECE9E2] dark:bg-[#1C221B] dark:text-[#F2F0EA] dark:hover:bg-[#252C24]'
-                }`}
-              >
-                <BookOpen className="w-4 h-4" aria-hidden="true" />
-              </button>
-            )}
-
-            {isStaff ? (
-              <button
-                type="button"
-                onClick={onSignOut}
-                className="min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold text-white bg-[#1E241E] hover:bg-[#2B332B] whitespace-nowrap shrink-0"
-              >
-                Sign Out
-              </button>
-            ) : (
+            {portalMode === 'resident' && (
               <button
                 type="button"
                 onClick={onStartReport}
@@ -151,13 +142,44 @@ export function HeaderNav({
                 File Report
               </button>
             )}
+
+            {portalMode === 'staff' && isStaffSession && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold text-white bg-[#1E241E] hover:bg-[#2B332B] whitespace-nowrap shrink-0"
+              >
+                Sign Out
+              </button>
+            )}
+
+            {portalMode === 'staff' && !isStaffSession && (
+              residentOrigin ? (
+                <a
+                  href={residentOrigin}
+                  className="min-h-[36px] inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold text-[#1F241D] dark:text-[#F2F0EA] border border-[#1F241D]/20 dark:border-white/20 whitespace-nowrap shrink-0"
+                >
+                  Resident
+                </a>
+              ) : onSwitchPortalMode ? (
+                <button
+                  type="button"
+                  onClick={() => onSwitchPortalMode('resident')}
+                  className="min-h-[36px] inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold text-[#1F241D] dark:text-[#F2F0EA] border border-[#1F241D]/20 dark:border-white/20 whitespace-nowrap shrink-0"
+                >
+                  Resident
+                </button>
+              ) : (
+                <span className="px-3 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-[#8D1B22]/15 text-[#8D1B22] dark:bg-[#8D1B22]/30 dark:text-[#F3B3B7]">
+                  Port {staffPort}
+                </span>
+              )
+            )}
           </div>
         </div>
       </header>
 
-      {/* Desktop Floating Island Header:
-          - On Portal Home: smoothly appears as a floating island when scrolling past the top notch
-          - On Inner Views: always anchored as a crisp sticky floating island */}
+      {/* Desktop Floating Island Header */}
       <header
         aria-hidden={isPortalHome && !scrolled ? true : undefined}
         className={`no-print hidden md:flex items-center justify-between gap-8 z-40 px-5 lg:px-6 h-13 rounded-full border transition-all duration-200 motion-island ${
@@ -172,12 +194,12 @@ export function HeaderNav({
       >
         <button
           type="button"
-          onClick={() => onNavigate('portal')}
+          onClick={() => onNavigate(homeView)}
           tabIndex={isPortalHome && !scrolled ? -1 : 0}
           className="inline-flex items-center gap-2.5 font-display text-left text-base font-extrabold tracking-tight text-[#1F241D] dark:text-[#F2F0EA] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#8D1B22]"
         >
           <CivicSunIcon className="w-5 h-5 text-[#8D1B22] dark:text-[#E5989B] shrink-0" />
-          <span>Barangay San Miguel</span>
+          <span>{portalMode === 'staff' ? 'TugonPH Staff' : 'TugonPH'}</span>
         </button>
 
         <nav
@@ -206,15 +228,35 @@ export function HeaderNav({
         </nav>
 
         <div className="flex items-center shrink-0">
-          {isStaff ? (
-            <button
-              type="button"
-              tabIndex={isPortalHome && !scrolled ? -1 : 0}
-              onClick={onSignOut}
-              className="min-h-[36px] px-4 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider text-white bg-[#1E241E] hover:bg-[#2B332B] transition-colors whitespace-nowrap shrink-0"
-            >
-              Sign Out
-            </button>
+          {portalMode === 'staff' ? (
+            isStaffSession ? (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="min-h-[36px] px-4 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider text-white bg-[#1E241E] hover:bg-[#2B332B] transition-colors whitespace-nowrap shrink-0"
+              >
+                Sign Out
+              </button>
+            ) : residentOrigin ? (
+              <a
+                href={residentOrigin}
+                className="min-h-[36px] inline-flex items-center px-4 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider text-[#1F241D] dark:text-[#F2F0EA] border border-[#1F241D]/20 dark:border-white/20 hover:bg-[#ECE9E2] dark:hover:bg-[#252C24] transition-colors whitespace-nowrap shrink-0"
+              >
+                Resident Portal
+              </a>
+            ) : onSwitchPortalMode ? (
+              <button
+                type="button"
+                onClick={() => onSwitchPortalMode('resident')}
+                className="min-h-[36px] inline-flex items-center px-4 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider text-[#1F241D] dark:text-[#F2F0EA] border border-[#1F241D]/20 dark:border-white/20 hover:bg-[#ECE9E2] dark:hover:bg-[#252C24] transition-colors whitespace-nowrap shrink-0"
+              >
+                Resident Portal
+              </button>
+            ) : (
+              <span className="px-3.5 py-1.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-[#8D1B22]/12 text-[#8D1B22] dark:bg-[#8D1B22]/30 dark:text-[#F3B3B7] whitespace-nowrap">
+                Staff Port {staffPort}
+              </span>
+            )
           ) : (
             <button
               type="button"
@@ -233,7 +275,15 @@ export function HeaderNav({
         aria-label="Mobile bottom navigation"
         className="no-print md:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#F5F3EE] dark:bg-[#181D17] border-t border-[#1F241D]/15 dark:border-white/12"
       >
-        <div className="grid grid-cols-5 h-14">
+        <div
+          className={`grid h-14 ${
+            mobileTabs.length === 3
+              ? 'grid-cols-3'
+              : mobileTabs.length === 4
+                ? 'grid-cols-4'
+                : 'grid-cols-5'
+          }`}
+        >
           {mobileTabs.map(({ view, label, Icon }) => {
             const isActive = activeView === view;
             return (

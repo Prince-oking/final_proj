@@ -5,10 +5,10 @@ import type {
 } from '../types/portal';
 
 export const HERO_BARANGAY_HALL_IMAGE =
-  '/src/assets/images/hero_barangay_village_vista_1795758871959.jpg';
+  '/assets/aistudio/Firefly_creative_upsampler_v1__make_this_photo_1376___768_pixels_dont_crop_it_expand_it_97335_3cc176d9.jpg';
 
 export const HERO_BARANGAY_HALL_NIGHT_IMAGE =
-  '/src/assets/images/hero_barangay_night_1795763000796.jpg';
+  '/src/assets/images/hero_barangay_night_1796096129115.jpg';
 
 export const SAMPLE_RESIDENTS: ResidentAccount[] = [
   {
@@ -75,6 +75,8 @@ export const SEED_SUBMISSIONS: PortalSubmission[] = [
     status: 'In Progress',
     createdAt: '2026-11-19T07:45:00.000Z',
     updatedAt: '2026-11-20T09:15:00.000Z',
+    communityRatingsCount: 14,
+    communityRatingTotal: 67,
     remarks: [
       {
         id: 'r-101-1',
@@ -113,6 +115,8 @@ export const SEED_SUBMISSIONS: PortalSubmission[] = [
     status: 'Received',
     createdAt: '2026-11-21T06:20:00.000Z',
     updatedAt: '2026-11-21T06:20:00.000Z',
+    communityRatingsCount: 19,
+    communityRatingTotal: 92,
     remarks: [
       {
         id: 'r-102-1',
@@ -143,6 +147,8 @@ export const SEED_SUBMISSIONS: PortalSubmission[] = [
     status: 'Resolved',
     createdAt: '2026-11-17T09:10:00.000Z',
     updatedAt: '2026-11-18T11:30:00.000Z',
+    communityRatingsCount: 8,
+    communityRatingTotal: 38,
     remarks: [
       {
         id: 'r-103-1',
@@ -167,6 +173,8 @@ export const SEED_SUBMISSIONS: PortalSubmission[] = [
         authorName: 'Kag. Marco Reyes',
         authorRole: 'Committee on Infrastructure & Sanitation',
         note: 'All bags collected and curb area swept clean.',
+        photoDataUrl: '/assets/aistudio/download__17__dea7b789.jpg',
+        photoName: 'garbage_collection_completed.jpg',
       },
     ],
   },
@@ -187,6 +195,8 @@ export const SEED_SUBMISSIONS: PortalSubmission[] = [
     status: 'In Progress',
     createdAt: '2026-11-18T15:20:00.000Z',
     updatedAt: '2026-11-20T13:00:00.000Z',
+    communityRatingsCount: 11,
+    communityRatingTotal: 51,
     remarks: [
       {
         id: 'r-104-1',
@@ -223,6 +233,8 @@ export const SEED_SUBMISSIONS: PortalSubmission[] = [
     status: 'Resolved',
     createdAt: '2026-11-14T10:00:00.000Z',
     updatedAt: '2026-11-16T16:45:00.000Z',
+    communityRatingsCount: 9,
+    communityRatingTotal: 43,
     remarks: [
       {
         id: 'r-105-1',
@@ -239,6 +251,8 @@ export const SEED_SUBMISSIONS: PortalSubmission[] = [
         authorName: 'Kag. Marco Reyes',
         authorRole: 'Committee on Infrastructure & Sanitation',
         note: 'Cold-mix asphalt patch applied and barrier cones removed after curing.',
+        photoDataUrl: '/assets/aistudio/Concrex_Epoxy_Repair_Mortar_Deep_Fill_Rapid_180ca35b.jpg',
+        photoName: 'concrete_pavement_repair.jpg',
       },
     ],
   },
@@ -276,6 +290,8 @@ export const SEED_SUBMISSIONS: PortalSubmission[] = [
         authorName: 'Sec. Elena Villanueva',
         authorRole: 'Barangay Secretary',
         note: 'Signed by Punong Barangay. Ready for pickup at Window 1; please bring one valid ID.',
+        photoDataUrl: '/assets/aistudio/download__18__952e7ed8.jpg',
+        photoName: 'clearance_release_certificate.jpg',
       },
     ],
   },

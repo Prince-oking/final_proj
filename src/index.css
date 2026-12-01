@@ -15,10 +15,10 @@
 }
 
 .dark {
-  --bg-paper: #141814;
+  --bg-paper: #141514;
   --text-ink: #f2f0ea;
-  --bg-panel: #1c221b;
-  --border-panel: rgba(242, 240, 234, 0.14);
+  --bg-panel: #1c1e1c;
+  --border-panel: rgba(242, 240, 234, 0.12);
 }
 
 @layer base {
@@ -256,6 +256,22 @@ html.motion-ready .reveal-delay-4 {
   transform: scaleX(1);
 }
 
+@keyframes starTwinkle {
+  0%, 100% {
+    opacity: var(--star-min-opacity, 0.25);
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: var(--star-max-opacity, 0.95);
+    transform: scale(1.18);
+  }
+}
+
+.star-twinkle {
+  animation: starTwinkle var(--star-duration, 4.2s) ease-in-out var(--star-delay, 0s) infinite;
+  will-change: opacity, transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hero-enter,
   .hero-bg-settle,
@@ -263,6 +279,12 @@ html.motion-ready .reveal-delay-4 {
   .view-enter {
     animation: none !important;
     opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .star-twinkle {
+    animation: none !important;
+    opacity: var(--star-max-opacity, 0.75) !important;
     transform: none !important;
   }
 

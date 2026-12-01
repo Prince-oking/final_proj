@@ -221,18 +221,18 @@ export function StaffDashboardView({
   return (
     <div className="space-y-6">
       {/* Minimal Official Desk Header */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-[#1F241D]/12 dark:border-white/12">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-white/15">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#8D1B22] dark:text-[#E5989B] mb-1">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#F3B3B7] dark:text-[#E5989B] mb-1">
             <ShieldCheck className="w-4 h-4" aria-hidden="true" />
             <span>
               {authUser.fullName} · {authUser.officialTitle || 'Barangay Staff'}
             </span>
           </div>
-          <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#1F241D] dark:text-[#F2F0EA] tracking-tight">
+          <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#F5F3EE] dark:text-[#F2F0EA] tracking-tight">
             Barangay Staff Management Desk
           </h1>
-          <p className="text-sm text-[#565A51] dark:text-[#B4B9AE] mt-1">
+          <p className="text-sm text-[#D2D4CC] dark:text-[#B4B9AE] mt-1">
             Review community submissions, update handling status, and post official remarks.
           </p>
         </div>
@@ -725,7 +725,7 @@ export function StaffDashboardView({
                   required
                   value={newStaffEmail}
                   onChange={(e) => setNewStaffEmail(e.target.value)}
-                  placeholder="kapitan@barangaysanmiguel.ph"
+                  placeholder="kapitan@tugonph.ph"
                   className={inputClass}
                 />
               </div>

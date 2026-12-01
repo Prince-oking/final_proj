@@ -7,6 +7,15 @@ export type PortalView =
   | 'summary'
   | 'manual';
 
+export type PortalMode = 'resident' | 'staff';
+
+export interface PortalModeInfo {
+  portalMode: PortalMode;
+  port: number;
+  residentPort: number;
+  staffPort: number;
+}
+
 export type AuthRole = 'resident' | 'staff';
 
 export type SubmissionKind = 'issue' | 'service';
@@ -89,6 +98,8 @@ export interface PortalSubmission {
   status: SubmissionStatus;
   createdAt: string;
   updatedAt: string;
+  communityRatingsCount?: number;
+  communityRatingTotal?: number;
   remarks: RemarkEntry[];
 }
 

@@ -75,7 +75,7 @@ export function SummaryView({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `barangay-san-miguel-summary-${new Date()
+    link.download = `tugonph-summary-${new Date()
       .toISOString()
       .slice(0, 10)}.csv`;
     document.body.appendChild(link);
@@ -110,15 +110,15 @@ export function SummaryView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#1F241D]/12 dark:border-white/12">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-white/15">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#8D1B22] dark:text-[#E5989B] mb-1">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#F3B3B7] dark:text-[#E5989B] mb-1">
             Barangay Staff Decision Support · {authUser.fullName}
           </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#1F241D] dark:text-[#F2F0EA] tracking-tight">
+          <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#F5F3EE] dark:text-[#F2F0EA] tracking-tight">
             Barangay Summary Report
           </h1>
-          <p className="text-sm text-[#565A51] dark:text-[#B4B9AE] mt-1">
+          <p className="text-sm text-[#D2D4CC] dark:text-[#B4B9AE] mt-1">
             Aggregated counts by category, status, and purok to prioritize field action.
           </p>
         </div>
