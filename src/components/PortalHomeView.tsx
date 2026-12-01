@@ -53,8 +53,8 @@ export function PortalHomeView({
       title: 'Neighborhood Issues',
       subtitle: 'Log streetlights, drainage, or road hazards with photos.',
       cta: 'Report an Issue',
-      image: '/src/assets/images/bento_community_lane_1795758872975.jpg',
-      alt: 'Sunlit TugonPH neighborhood lane with homes and flowering plants',
+      image: '/assets/aistudio/What_If_You_Don_t_Need_Anyone_to_Feel_Beautiful_____20e92395.jpg',
+      alt: 'Dense overhead utility wires and neighborhood street crossing with local shops and a walking resident',
       Icon: Camera,
       action: () => onStartSubmission('issue'),
     },
@@ -63,8 +63,8 @@ export function PortalHomeView({
       title: 'Tracked Progress',
       subtitle: 'Follow every filing with dated Barangay staff remarks.',
       cta: 'Open Tracker',
-      image: '/src/assets/images/bento_hall_overlook_1795758873326.jpg',
-      alt: 'Golden hour stone terrace overlooking TugonPH community rooftops and green hills',
+      image: '/assets/aistudio/download__21__a2ae8a16.jpg',
+      alt: 'Resident reading a newspaper on a motorbike in a sunlit commercial street alley',
       Icon: Search,
       action: () => onNavigate('track'),
     },
@@ -73,8 +73,8 @@ export function PortalHomeView({
       title: 'Document Clearances',
       subtitle: 'Request Clearance, Residency, or Indigency for Window 1.',
       cta: 'Request Document',
-      image: '/src/assets/images/bento_service_team_1795758873569.jpg',
-      alt: 'Community volunteers looking over TugonPH valley at dusk',
+      image: '/assets/aistudio/download__19__2efe8242.jpg',
+      alt: 'Neighborhood residents gathered along a sunlit community alley outside their homes',
       Icon: FileText,
       action: () => onStartSubmission('service'),
     },
@@ -83,8 +83,8 @@ export function PortalHomeView({
       title: 'Completed Actions',
       subtitle: 'View resolved community problems and actions taken by staff.',
       cta: 'View Done Reports',
-      image: '/src/assets/images/barangay_hall_hero_1795332792655.jpg',
-      alt: 'TugonPH community hall courtyard after neighborhood service completion',
+      image: '/assets/aistudio/Alley_dd3bdd91.jpg',
+      alt: 'Clean sunlit neighborhood alley with residents walking past potted greenery and warm light',
       Icon: CheckCircle2,
       action: onOpenDoneSection,
     },
@@ -249,18 +249,18 @@ export function PortalHomeView({
             </p>
 
             {/* Top-Right Frosted Spotlight Card with Square Thumbnail & White Pill Button */}
-            <div className="w-full sm:w-[330px] lg:w-[350px] mt-2 sm:mt-4 md:mt-16 lg:mt-20 bg-white/16 dark:bg-[#141814]/45 backdrop-blur-md border border-white/25 rounded-2xl p-3 flex items-center gap-3.5 text-white shadow-lg hero-enter hero-enter-delay-2 hover-lift">
+            <div className="w-full sm:w-[330px] lg:w-[350px] mt-2 sm:mt-4 md:mt-16 lg:mt-20 bg-[#141814]/60 dark:bg-[#141814]/70 backdrop-blur-md border border-white/15 rounded-2xl p-3 flex items-center gap-3.5 text-white shadow-lg hero-enter hero-enter-delay-2 hover-lift">
               <div className="w-24 h-24 rounded-xl overflow-hidden bg-[#1E241E]/50 shrink-0">
-                {bentoErrors.overlook ? (
+                {bentoErrors.spotlight ? (
                   <div className="w-full h-full flex items-center justify-center text-[10px] font-semibold text-white/80 text-center px-2">
                     TugonPH Hall
                   </div>
                 ) : (
                   <img
-                    src="/src/assets/images/bento_hall_overlook_1795758873326.jpg"
-                    alt="Golden hour terrace overlooking TugonPH community rooftops"
+                    src="/src/assets/images/barangay_hall_hero_1795332792655.jpg"
+                    alt="Barangay Hall entrance and Window 1 pickup counter"
                     referrerPolicy="no-referrer"
-                    onError={() => setBentoErrors((p) => ({ ...p, overlook: true }))}
+                    onError={() => setBentoErrors((p) => ({ ...p, spotlight: true }))}
                     className="w-full h-full object-cover"
                   />
                 )}
@@ -307,7 +307,7 @@ export function PortalHomeView({
                 <button
                   type="button"
                   onClick={() => onStartSubmission('issue')}
-                  className="min-h-[46px] inline-flex items-center gap-4 px-7 py-3 rounded-full text-[11px] font-bold uppercase tracking-[0.09em] text-[#1F241D] bg-[#F5F3EE] hover:bg-white transition-colors shadow-md whitespace-nowrap arrow-nudge"
+                  className="min-h-[46px] inline-flex items-center gap-4 px-7 py-3 rounded-full text-[11px] font-bold uppercase tracking-[0.09em] text-white bg-red-600 hover:bg-red-700 transition-colors shadow-md whitespace-nowrap arrow-nudge"
                 >
                   <span>Report an Issue</span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -386,7 +386,7 @@ export function PortalHomeView({
             return (
               <div
                 key={card.id}
-                className={`group relative overflow-hidden rounded-[22px] bg-[#191C19] min-w-0 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                className={`group relative overflow-hidden rounded-none bg-[#191C19] min-w-0 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                   isExpanded
                     ? 'h-[300px] sm:h-[340px] md:h-auto md:flex-[3.8] border border-white/25 shadow-[0_28px_72px_-20px_rgba(0,0,0,0.85)]'
                     : 'h-[78px] md:h-auto md:flex-[1] border border-white/15 hover:border-white/35'
