@@ -7,6 +7,7 @@ import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { createServer as createViteServer } from 'vite';
 import type {
+  CommunityReview,
   IssueCategory,
   PortalSubmission,
   RemarkEntry,
@@ -249,6 +250,11 @@ async function startServer() {
       }
       res.json({ user: req.authUser });
     });
+
+    router.get('/reviews', asyncHandler(async (_req, res) => {
+      const reviews = await repo.listReviews();
+      res.json({ reviews });
+    }));
 
     return router;
   };
@@ -831,6 +837,51 @@ async function startServer() {
       }
 
       res.json({ submission: sanitizeSubmissionForPublic(updated) });
+    }),
+  );
+
+  // Authenticated Community Review Creation (persisted to MySQL / local store)
+  residentRouter.post(
+    '/reviews',
+    attachAuth,
+    requireAuth,
+    asyncHandler(async (req: AuthenticatedRequest, res) => {
+      const user = req.authUser!;
+      const purok = String(req.body?.purok ?? user.purok ?? '').trim() || PUROK_LIST[0];
+      const serviceTag =
+        String(req.body?.serviceTag ?? '').trim().slice(0, 120) || 'Community Service';
+      const comment = String(req.body?.comment ?? '').trim().slice(0, 600);
+      const rawRating = Number(req.body?.rating ?? 5);
+      const rating = Number.isInteger(rawRating) && rawRating >= 1 && rawRating <= 5 ? rawRating : 5;
+
+      if (comment.length < 12) {
+        res.status(400).json({
+          error: 'Please share at least 12 characters about your experience.',
+        });
+        return;
+      }
+
+      const handleSlug = user.fullName
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '')
+        .slice(0, 14);
+
+      const newReview: CommunityReview = {
+        id: `rev-${crypto.randomUUID()}`,
+        userId: user.id,
+        name: user.fullName,
+        handle: `@${handleSlug || 'resident'}`,
+        purok,
+        serviceTag,
+        comment,
+        rating,
+        turnaround: 'Verified',
+        helpfulCount: 1,
+        createdAt: new Date().toISOString(),
+      };
+
+      const created = await repo.createReview(newReview);
+      res.status(201).json({ review: created });
     }),
   );
 

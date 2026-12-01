@@ -9,7 +9,9 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import type { AuthUser } from '../types/portal';
+import type { AuthUser, CommunityReview } from '../types/portal';
+import { SEED_REVIEWS } from '../data/seedData';
+import { createCommunityReviewApi, fetchCommunityReviews } from '../services/api';
 import { PUROK_LIST } from '../utils/portalLogic';
 
 interface PositiveReviewsCarouselProps {
@@ -17,87 +19,6 @@ interface PositiveReviewsCarouselProps {
   authToken: string | null;
   onRequireAuth: () => void;
 }
-
-export interface CommunityReview {
-  id: string;
-  name: string;
-  handle: string;
-  purok: string;
-  serviceTag: string;
-  comment: string;
-  rating: number;
-  turnaround: string;
-  helpfulCount: number;
-  avatarSrc?: string;
-}
-
-const INITIAL_REVIEWS: CommunityReview[] = [
-  {
-    id: 'rev-1',
-    name: 'Maria Clara Santos',
-    handle: '@mariasantos',
-    purok: 'Purok 2 - Mabini',
-    serviceTag: 'Streetlight Repair',
-    comment:
-      'Reported the flickering pole along Mabini Alley before dinner and the crew had the new LED lamp glowing by the next afternoon.',
-    rating: 5,
-    turnaround: '18h fix',
-    helpfulCount: 42,
-    avatarSrc: '/src/assets/images/avatar_resident_maria_1795929757649.jpg',
-  },
-  {
-    id: 'rev-2',
-    name: 'Carlo Mendoza',
-    handle: '@carlomendoza',
-    purok: 'Purok 4 - Rizal',
-    serviceTag: 'Drainage Clearing',
-    comment:
-      'Zero guesswork with TugonPH. Watching each official remark update in real time saved me two trips to the barangay hall before the rains.',
-    rating: 5,
-    turnaround: '24h cleared',
-    helpfulCount: 68,
-    avatarSrc: '/src/assets/images/avatar_resident_carlo_1795929757607.jpg',
-  },
-  {
-    id: 'rev-3',
-    name: 'Liza Reyes',
-    handle: '@liza.reyes',
-    purok: 'Purok 1 - Centro',
-    serviceTag: 'Barangay Clearance',
-    comment:
-      'Requested my employment clearance online on Tuesday morning and walked out of Window 1 with stamped papers in five minutes flat.',
-    rating: 5,
-    turnaround: 'Same day',
-    helpfulCount: 54,
-    avatarSrc: '/src/assets/images/avatar_resident_liza_1795929758930.jpg',
-  },
-  {
-    id: 'rev-4',
-    name: 'Ramon Villanueva',
-    handle: '@tatayramon',
-    purok: 'Purok 3 - Sampaguita',
-    serviceTag: 'Road Patching',
-    comment:
-      'Our senior neighbors finally have a smooth walkway near the covered court. Polite staff updates and very clear follow-through.',
-    rating: 5,
-    turnaround: '36h patched',
-    helpfulCount: 39,
-    avatarSrc: '/src/assets/images/avatar_resident_ramon_1795929758321.jpg',
-  },
-  {
-    id: 'rev-5',
-    name: 'Joy Bautista',
-    handle: '@joybautista',
-    purok: 'Purok 5 - Riverside',
-    serviceTag: 'Indigency Certificate',
-    comment:
-      'Super helpful for my CHED scholarship requirements. I tracked every stage from my phone and picked everything up right on schedule.',
-    rating: 5,
-    turnaround: '4h ready',
-    helpfulCount: 77,
-    avatarSrc: '/src/assets/images/avatar_resident_joy_1795929759444.jpg',
-  },
-];
 
 function getInitials(name: string): string {
   return name
@@ -113,7 +34,7 @@ export function PositiveReviewsCarousel({
   authToken,
   onRequireAuth,
 }: PositiveReviewsCarouselProps) {
-  const [reviews, setReviews] = useState<CommunityReview[]>(INITIAL_REVIEWS);
+  const [reviews, setReviews] = useState<CommunityReview[]>(SEED_REVIEWS);
   const [activeIndex, setActiveIndex] = useState<number>(1);
   const [avatarErrors, setAvatarErrors] = useState<Record<string, boolean>>({});
   const [showComposer, setShowComposer] = useState(false);
@@ -123,8 +44,26 @@ export function PositiveReviewsCarousel({
   const [serviceTag, setServiceTag] = useState('Community Service');
   const [comment, setComment] = useState('');
   const [formError, setFormError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const isSignedIn = Boolean(authUser && authToken);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchCommunityReviews()
+      .then((res) => {
+        if (!cancelled && Array.isArray(res.reviews) && res.reviews.length > 0) {
+          setReviews(res.reviews);
+          setActiveIndex((idx) => Math.min(idx, res.reviews.length - 1));
+        }
+      })
+      .catch(() => {
+        // Keep seed fallback if offline
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (authUser?.purok) {
@@ -153,7 +92,7 @@ export function PositiveReviewsCarousel({
     setShowComposer((prev) => !prev);
   };
 
-  const handleSubmitReview = (e: FormEvent) => {
+  const handleSubmitReview = async (e: FormEvent) => {
     e.preventDefault();
     setFormError('');
 
@@ -164,7 +103,6 @@ export function PositiveReviewsCarousel({
       return;
     }
 
-    const cleanName = authUser.fullName.trim();
     const cleanComment = comment.trim();
     const cleanService = serviceTag.trim() || 'Community Feedback';
 
@@ -173,27 +111,28 @@ export function PositiveReviewsCarousel({
       return;
     }
 
-    const handleSlug = cleanName
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, '')
-      .slice(0, 14);
-
-    const newReview: CommunityReview = {
-      id: `rev-${Date.now()}`,
-      name: cleanName,
-      handle: `@${handleSlug || 'resident'}`,
-      purok,
-      serviceTag: cleanService,
-      comment: cleanComment,
-      rating: 5,
-      turnaround: 'Verified',
-      helpfulCount: 1,
-    };
-
-    setReviews((prev) => [newReview, ...prev]);
-    setActiveIndex(0);
-    setComment('');
-    setShowComposer(false);
+    setSubmitting(true);
+    try {
+      const res = await createCommunityReviewApi(
+        {
+          purok,
+          serviceTag: cleanService,
+          comment: cleanComment,
+          rating: 5,
+        },
+        authToken,
+      );
+      setReviews((prev) => [res.review, ...prev]);
+      setActiveIndex(0);
+      setComment('');
+      setShowComposer(false);
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : 'Unable to save your review right now.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const visibleSlots = [
@@ -333,9 +272,10 @@ export function PositiveReviewsCarousel({
             )}
             <button
               type="submit"
-              className="min-h-[40px] px-6 py-2 rounded-full text-xs font-bold uppercase tracking-wider text-[#141514] bg-[#F5F3EE] hover:bg-white transition-colors whitespace-nowrap"
+              disabled={submitting}
+              className="min-h-[40px] px-6 py-2 rounded-full text-xs font-bold uppercase tracking-wider text-[#141514] bg-[#F5F3EE] hover:bg-white disabled:opacity-60 transition-colors whitespace-nowrap"
             >
-              Post Review
+              {submitting ? 'Saving...' : 'Post Review'}
             </button>
           </div>
         </form>

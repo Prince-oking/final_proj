@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS `submissions` (
   `status` ENUM('Received', 'In Progress', 'Resolved') NOT NULL DEFAULT 'Received',
   `created_at` DATETIME NOT NULL,
   `updated_at` DATETIME NOT NULL,
+  `community_ratings_count` INT NOT NULL DEFAULT 0,
+  `community_rating_total` INT NOT NULL DEFAULT 0,
   INDEX `idx_submissions_status` (`status`),
   INDEX `idx_submissions_resident` (`resident_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -58,4 +60,20 @@ CREATE TABLE IF NOT EXISTS `submission_remarks` (
   CONSTRAINT `fk_remarks_submission`
     FOREIGN KEY (`submission_id`) REFERENCES `submissions`(`id`)
     ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `reviews` (
+  `id` VARCHAR(64) NOT NULL PRIMARY KEY,
+  `user_id` VARCHAR(64) NULL,
+  `name` VARCHAR(160) NOT NULL,
+  `handle` VARCHAR(80) NOT NULL,
+  `purok` VARCHAR(100) NOT NULL,
+  `service_tag` VARCHAR(120) NOT NULL,
+  `comment` TEXT NOT NULL,
+  `rating` TINYINT NOT NULL DEFAULT 5,
+  `turnaround` VARCHAR(60) NOT NULL DEFAULT 'Verified',
+  `helpful_count` INT NOT NULL DEFAULT 1,
+  `avatar_src` VARCHAR(255) NULL,
+  `created_at` DATETIME NOT NULL,
+  INDEX `idx_reviews_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

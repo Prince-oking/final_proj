@@ -2,8 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import mysql from 'mysql2/promise';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import type { PortalSubmission, RemarkEntry, SubmissionStatus } from '../src/types/portal.ts';
-import { SEED_SUBMISSIONS } from '../src/data/seedData.ts';
+import type {
+  CommunityReview,
+  PortalSubmission,
+  RemarkEntry,
+  SubmissionStatus,
+} from '../src/types/portal.ts';
+import { SEED_REVIEWS, SEED_SUBMISSIONS } from '../src/data/seedData.ts';
 import type { AuthRole } from './security.ts';
 
 export interface StoredUser {
@@ -71,6 +76,8 @@ export interface PortalRepository {
     },
   ): Promise<PortalSubmission | null>;
   resetSampleSubmissions(): Promise<PortalSubmission[]>;
+  listReviews(): Promise<CommunityReview[]>;
+  createReview(review: CommunityReview): Promise<CommunityReview>;
 }
 
 function toMysqlDateTime(iso: string): string {
@@ -446,11 +453,56 @@ class MySqlXamppRepository implements PortalRepository {
     }
     return this.listSubmissions();
   }
+
+  async listReviews(): Promise<CommunityReview[]> {
+    const [rows] = await this.pool.execute<RowDataPacket[]>(
+      'SELECT * FROM reviews ORDER BY created_at DESC',
+    );
+    return rows.map((r) => ({
+      id: String(r.id),
+      userId: r.user_id ? String(r.user_id) : undefined,
+      name: String(r.name),
+      handle: String(r.handle),
+      purok: String(r.purok),
+      serviceTag: String(r.service_tag),
+      comment: String(r.comment),
+      rating: Number(r.rating ?? 5),
+      turnaround: String(r.turnaround || 'Verified'),
+      helpfulCount: Number(r.helpful_count ?? 1),
+      avatarSrc: r.avatar_src ? String(r.avatar_src) : undefined,
+      createdAt: fromMysqlDateTime(r.created_at),
+    }));
+  }
+
+  async createReview(review: CommunityReview): Promise<CommunityReview> {
+    await this.pool.execute(
+      `INSERT INTO reviews (
+        id, user_id, name, handle, purok, service_tag, comment,
+        rating, turnaround, helpful_count, avatar_src, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        review.id,
+        review.userId ?? null,
+        review.name,
+        review.handle,
+        review.purok,
+        review.serviceTag,
+        review.comment,
+        review.rating,
+        review.turnaround,
+        review.helpfulCount,
+        review.avatarSrc ?? null,
+        toMysqlDateTime(review.createdAt || new Date().toISOString()),
+      ],
+    );
+    return review;
+  }
 }
 
 interface LocalDbPayload {
   users: StoredUser[];
   submissions: PortalSubmission[];
+  reviews?: CommunityReview[];
 }
 
 class LocalFileRepository implements PortalRepository {
@@ -474,6 +526,10 @@ class LocalFileRepository implements PortalRepository {
             Array.isArray(parsed.submissions) && parsed.submissions.length > 0
               ? parsed.submissions
               : [...SEED_SUBMISSIONS],
+          reviews:
+            Array.isArray(parsed.reviews) && parsed.reviews.length > 0
+              ? parsed.reviews
+              : [...SEED_REVIEWS],
         };
       }
     } catch {
@@ -482,6 +538,7 @@ class LocalFileRepository implements PortalRepository {
     const initial: LocalDbPayload = {
       users: [],
       submissions: [...SEED_SUBMISSIONS],
+      reviews: [...SEED_REVIEWS],
     };
     this.save(initial);
     return initial;
@@ -613,6 +670,24 @@ class LocalFileRepository implements PortalRepository {
     this.save(this.data);
     return this.listSubmissions();
   }
+
+  async listReviews(): Promise<CommunityReview[]> {
+    const list = this.data.reviews && this.data.reviews.length > 0
+      ? this.data.reviews
+      : [...SEED_REVIEWS];
+    return [...list].sort((a, b) =>
+      (b.createdAt || '').localeCompare(a.createdAt || ''),
+    );
+  }
+
+  async createReview(review: CommunityReview): Promise<CommunityReview> {
+    if (!this.data.reviews) {
+      this.data.reviews = [...SEED_REVIEWS];
+    }
+    this.data.reviews.unshift(review);
+    this.save(this.data);
+    return review;
+  }
 }
 
 export async function createPortalRepository(): Promise<PortalRepository> {
@@ -738,11 +813,36 @@ export async function createPortalRepository(): Promise<PortalRepository> {
       );
     }
 
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS reviews (
+        id VARCHAR(64) NOT NULL PRIMARY KEY,
+        user_id VARCHAR(64) NULL,
+        name VARCHAR(160) NOT NULL,
+        handle VARCHAR(80) NOT NULL,
+        purok VARCHAR(100) NOT NULL,
+        service_tag VARCHAR(120) NOT NULL,
+        comment TEXT NOT NULL,
+        rating TINYINT NOT NULL DEFAULT 5,
+        turnaround VARCHAR(60) NOT NULL DEFAULT 'Verified',
+        helpful_count INT NOT NULL DEFAULT 1,
+        avatar_src VARCHAR(255) NULL,
+        created_at DATETIME NOT NULL,
+        INDEX idx_reviews_created_at (created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
     const repo = new MySqlXamppRepository(pool);
     const existing = await repo.listSubmissions();
     if (existing.length === 0) {
       for (const item of SEED_SUBMISSIONS) {
         await repo.createSubmission(item);
+      }
+    }
+
+    const existingReviews = await repo.listReviews();
+    if (existingReviews.length === 0) {
+      for (const rev of SEED_REVIEWS) {
+        await repo.createReview(rev);
       }
     }
 

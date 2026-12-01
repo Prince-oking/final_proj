@@ -152,3 +152,18 @@ export interface SummaryStats {
   byCategory: Array<{ category: string; count: number; kind: SubmissionKind }>;
   byPurok: Array<{ purok: string; count: number; openCount: number }>;
 }
+
+export interface CommunityReview {
+  id: string;
+  userId?: string;
+  name: string;
+  handle: string;
+  purok: string;
+  serviceTag: string;
+  comment: string;
+  rating: number;
+  turnaround: string;
+  helpfulCount: number;
+  avatarSrc?: string;
+  createdAt?: string;
+}

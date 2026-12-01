@@ -1,5 +1,6 @@
 import type {
   AuthUser,
+  CommunityReview,
   IssueCategory,
   PortalModeInfo,
   PortalSubmission,
@@ -380,5 +381,29 @@ export function resetSampleSubmissionsApi(token: string) {
     { method: 'POST' },
     token,
     'staff',
+  );
+}
+
+export function fetchCommunityReviews() {
+  return requestJson<{ reviews: CommunityReview[] }>('/api/reviews');
+}
+
+export function createCommunityReviewApi(
+  payload: {
+    purok: string;
+    serviceTag: string;
+    comment: string;
+    rating?: number;
+  },
+  token: string,
+) {
+  return requestJson<{ review: CommunityReview }>(
+    '/api/reviews',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token,
+    'public',
   );
 }

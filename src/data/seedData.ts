@@ -1,4 +1,5 @@
 import type {
+  CommunityReview,
   PortalSubmission,
   ResidentAccount,
   StaffOfficial,
@@ -360,5 +361,78 @@ export const SEED_SUBMISSIONS: PortalSubmission[] = [
         note: 'Request received. Assigned to Barangay Secretary desk for verification.',
       },
     ],
+  },
+];
+
+export const SEED_REVIEWS: CommunityReview[] = [
+  {
+    id: 'rev-1',
+    name: 'Maria Clara Santos',
+    handle: '@mariasantos',
+    purok: 'Purok 2 - Mabini',
+    serviceTag: 'Streetlight Repair',
+    comment:
+      'Reported the flickering pole along Mabini Alley before dinner and the crew had the new LED lamp glowing by the next afternoon.',
+    rating: 5,
+    turnaround: '18h fix',
+    helpfulCount: 42,
+    avatarSrc: '/src/assets/images/avatar_resident_maria_1795929757649.jpg',
+    createdAt: '2026-11-18T12:00:00.000Z',
+  },
+  {
+    id: 'rev-2',
+    name: 'Carlo Mendoza',
+    handle: '@carlomendoza',
+    purok: 'Purok 4 - Rizal',
+    serviceTag: 'Drainage Clearing',
+    comment:
+      'Zero guesswork with TugonPH. Watching each official remark update in real time saved me two trips to the barangay hall before the rains.',
+    rating: 5,
+    turnaround: '24h cleared',
+    helpfulCount: 68,
+    avatarSrc: '/src/assets/images/avatar_resident_carlo_1795929757607.jpg',
+    createdAt: '2026-11-19T09:00:00.000Z',
+  },
+  {
+    id: 'rev-3',
+    name: 'Liza Reyes',
+    handle: '@liza.reyes',
+    purok: 'Purok 1 - Centro',
+    serviceTag: 'Barangay Clearance',
+    comment:
+      'Requested my employment clearance online on Tuesday morning and walked out of Window 1 with stamped papers in five minutes flat.',
+    rating: 5,
+    turnaround: 'Same day',
+    helpfulCount: 54,
+    avatarSrc: '/src/assets/images/avatar_resident_liza_1795929758930.jpg',
+    createdAt: '2026-11-19T14:00:00.000Z',
+  },
+  {
+    id: 'rev-4',
+    name: 'Ramon Villanueva',
+    handle: '@tatayramon',
+    purok: 'Purok 3 - Sampaguita',
+    serviceTag: 'Road Patching',
+    comment:
+      'Our senior neighbors finally have a smooth walkway near the covered court. Polite staff updates and very clear follow-through.',
+    rating: 5,
+    turnaround: '36h patched',
+    helpfulCount: 39,
+    avatarSrc: '/src/assets/images/avatar_resident_ramon_1795929758321.jpg',
+    createdAt: '2026-11-20T10:30:00.000Z',
+  },
+  {
+    id: 'rev-5',
+    name: 'Joy Bautista',
+    handle: '@joybautista',
+    purok: 'Purok 5 - Riverside',
+    serviceTag: 'Indigency Certificate',
+    comment:
+      'Super helpful for my CHED scholarship requirements. I tracked every stage from my phone and picked everything up right on schedule.',
+    rating: 5,
+    turnaround: '4h ready',
+    helpfulCount: 77,
+    avatarSrc: '/src/assets/images/avatar_resident_joy_1795929759444.jpg',
+    createdAt: '2026-11-21T08:00:00.000Z',
   },
 ];
